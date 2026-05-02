@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SOLARA — The First & Best External Executor</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --fire1: #ff3c00;
+    --fire2: #ff7300;
+    --fire3: #ffb347;
+    --deep: #0a0603;
+    --surface: #110a05;
+    --card: #1a0f08;
+    --border: rgba(255,100,20,0.18);
+    --text: #f5ede6;
+    --muted: #8a6b58;
+    --accent: #ff5a1f;
+    --glow: 0 0 40px rgba(255,90,30,0.35);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--deep);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    overflow-x: hidden;
+    cursor: none;
+  }
+
+  /* Custom Cursor */
+  .cursor {
+    width: 12px; height: 12px;
+    background: var(--accent);
+    border-radius: 50%;
+    position: fixed; top: 0; left: 0;
+    pointer-events: none; z-index: 9999;
+    transition: transform 0.1s ease;
+    mix-blend-mode: screen;
+  }
+  .cursor-ring {
+    width: 36px; height: 36px;
+    border: 1.5px solid rgba(255,90,30,0.5);
+    border-radius: 50%;
+    position: fixed; top: 0; left: 0;
+    pointer-events: none; z-index: 9998;
+    transition: transform 0.18s ease, width 0.2s, height 0.2s, opacity 0.2s;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 9990; opacity: 0.35;
+  }
+
+  /* ────────── NAV ────────── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 500;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 48px;
+    background: linear-gradient(to bottom, rgba(10,6,3,0.95), transparent);
+    backdrop-filter: blur(4px);
+  }
+  .nav-logo {
+    display: flex; align-items: center; gap: 10px;
+    text-decoration: none;
+  }
+  .nav-logo-icon {
+    width: 34px; height: 34px;
+    position: relative;
+  }
+  /* SVG snowflake/asterisk icon matching the logo */
+  .nav-logo-icon svg { width: 100%; height: 100%; }
+  .nav-logo-text {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: 0.25em;
+    color: #fff;
+    text-transform: uppercase;
+  }
+  .nav-links { display: flex; gap: 36px; align-items: center; }
+  .nav-links a {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    text-decoration: none;
+    text-transform: uppercase;
+    transition: color 0.2s;
+  }
+  .nav-links a:hover { color: #fff; }
+  .nav-cta {
+    background: var(--accent);
+    color: #fff !important;
+    padding: 9px 22px;
+    border-radius: 4px;
+    font-weight: 600 !important;
+    transition: box-shadow 0.2s, transform 0.2s !important;
+  }
+  .nav-cta:hover {
+    box-shadow: var(--glow);
+    transform: translateY(-1px);
+    color: #fff !important;
+  }
+
+  /* ────────── HERO ────────── */
+  .hero {
+    min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative;
+    padding: 120px 24px 80px;
+    text-align: center;
+    overflow: hidden;
+  }
+  .hero-bg {
+    position: absolute; inset: 0; z-index: 0;
+    background: radial-gradient(ellipse 80% 60% at 50% 30%, rgba(255,90,30,0.22) 0%, transparent 70%),
+                radial-gradient(ellipse 60% 80% at 20% 80%, rgba(255,60,0,0.1) 0%, transparent 60%),
+                radial-gradient(ellipse 50% 60% at 80% 70%, rgba(255,150,50,0.08) 0%, transparent 60%),
+                var(--deep);
+  }
+  .hero-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(80px);
+    animation: pulse-orb 6s ease-in-out infinite;
+  }
+  .orb1 { width: 500px; height: 500px; background: rgba(255,80,20,0.12); top: -100px; left: 50%; transform: translateX(-50%); animation-delay: 0s; }
+  .orb2 { width: 300px; height: 300px; background: rgba(255,160,50,0.08); bottom: 0; right: -50px; animation-delay: -3s; }
+  .orb3 { width: 200px; height: 200px; background: rgba(255,50,0,0.1); bottom: 100px; left: -30px; animation-delay: -1.5s; }
+  @keyframes pulse-orb { 0%,100%{opacity:0.6; transform: scale(1) translateX(-50%);} 50%{opacity:1; transform: scale(1.1) translateX(-50%);} }
+  @keyframes pulse-orb2 { 0%,100%{opacity:0.6;} 50%{opacity:1; transform: scale(1.1);} }
+  .orb2,.orb3 { animation-name: pulse-orb2; }
+
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    border: 1px solid var(--border);
+    background: rgba(255,90,30,0.08);
+    padding: 7px 18px; border-radius: 999px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--fire2);
+    text-transform: uppercase;
+    margin-bottom: 32px;
+    position: relative; z-index: 1;
+    animation: fadeUp 0.8s ease both;
+  }
+  .hero-badge-dot { width: 6px; height: 6px; background: var(--fire2); border-radius: 50%; animation: blink 1.5s infinite; }
+  @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.2;} }
+
+  .hero-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(64px, 10vw, 140px);
+    line-height: 0.92;
+    letter-spacing: 0.02em;
+    color: #fff;
+    position: relative; z-index: 1;
+    animation: fadeUp 0.9s ease 0.1s both;
+  }
+  .hero-title span {
+    background: linear-gradient(135deg, var(--fire1), var(--fire2), var(--fire3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero-sub {
+    max-width: 520px;
+    margin: 28px auto 0;
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--muted);
+    position: relative; z-index: 1;
+    animation: fadeUp 1s ease 0.2s both;
+  }
+  .hero-actions {
+    display: flex; gap: 16px; justify-content: center; flex-wrap: wrap;
+    margin-top: 48px;
+    position: relative; z-index: 1;
+    animation: fadeUp 1s ease 0.3s both;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--fire1), var(--fire2));
+    color: #fff; border: none;
+    padding: 15px 38px; border-radius: 6px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700; font-size: 14px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    text-decoration: none; cursor: pointer;
+    transition: transform 0.2s, box-shadow 0.2s;
+    box-shadow: 0 4px 24px rgba(255,90,30,0.4);
+  }
+  .btn-primary:hover { transform: translateY(-3px) scale(1.03); box-shadow: 0 8px 40px rgba(255,90,30,0.6); }
+  .btn-ghost {
+    background: transparent;
+    color: var(--text); border: 1px solid var(--border);
+    padding: 15px 38px; border-radius: 6px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 600; font-size: 14px;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    text-decoration: none; cursor: pointer;
+    transition: border-color 0.2s, color 0.2s;
+  }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+  .hero-scroll {
+    position: absolute; bottom: 36px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.15em;
+    color: var(--muted); text-transform: uppercase; z-index: 1;
+    animation: fadeUp 1s ease 0.5s both;
+  }
+  .hero-scroll-line {
+    width: 1px; height: 40px;
+    background: linear-gradient(to bottom, var(--accent), transparent);
+    animation: scroll-line 2s ease-in-out infinite;
+  }
+  @keyframes scroll-line { 0%,100%{transform:scaleY(1); opacity:1;} 50%{transform:scaleY(0.5); opacity:0.4;} }
+
+  /* ────────── MARQUEE ────────── */
+  .marquee-wrap {
+    overflow: hidden;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: rgba(255,90,30,0.04);
+    padding: 16px 0;
+  }
+  .marquee-track {
+    display: flex; gap: 60px; width: max-content;
+    animation: marquee 20s linear infinite;
+  }
+  .marquee-wrap:hover .marquee-track { animation-play-state: paused; }
+  .marquee-item {
+    display: flex; align-items: center; gap: 20px;
+    font-family: 'DM Mono', monospace; font-size: 12px;
+    letter-spacing: 0.15em; text-transform: uppercase;
+    color: var(--muted); white-space: nowrap;
+  }
+  .marquee-item .dot { color: var(--accent); }
+  @keyframes marquee { from{transform:translateX(0);} to{transform:translateX(-50%);} }
+
+  /* ────────── FEATURES ────────── */
+  .section { padding: 120px 48px; max-width: 1200px; margin: 0 auto; }
+  .section-label {
+    font-family: 'DM Mono', monospace; font-size: 11px;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 16px;
+  }
+  .section-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(42px, 5vw, 72px);
+    line-height: 1; color: #fff; margin-bottom: 20px;
+  }
+  .section-desc { font-size: 15px; color: var(--muted); line-height: 1.7; max-width: 480px; }
+
+  .features-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px;
+    margin-top: 80px; border: 2px solid var(--border); border-radius: 12px; overflow: hidden;
+  }
+  .feature-card {
+    background: var(--card);
+    padding: 44px 36px;
+    position: relative; overflow: hidden;
+    transition: background 0.3s;
+  }
+  .feature-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .feature-card:hover { background: rgba(255,90,30,0.07); }
+  .feature-card:hover::before { opacity: 1; }
+  .feature-icon {
+    width: 48px; height: 48px; border-radius: 10px;
+    background: rgba(255,90,30,0.12);
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; margin-bottom: 24px;
+  }
+  .feature-name {
+    font-family: 'Syne', sans-serif; font-weight: 700;
+    font-size: 17px; color: #fff; margin-bottom: 10px;
+  }
+  .feature-desc { font-size: 14px; color: var(--muted); line-height: 1.65; }
+
+  /* ────────── SCREENSHOT ────────── */
+  .showcase {
+    padding: 60px 48px 120px;
+    max-width: 1200px; margin: 0 auto;
+    position: relative;
+  }
+  .showcase-inner {
+    position: relative;
+    border: 1px solid var(--border);
+    border-radius: 16px; overflow: hidden;
+    background: var(--card);
+  }
+  .showcase-header {
+    background: rgba(255,90,30,0.06);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 20px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .win-dot { width: 12px; height: 12px; border-radius: 50%; }
+  .showcase-body {
+    padding: 48px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center;
+  }
+  .showcase-text h2 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(36px, 4vw, 56px);
+    line-height: 1.05; color: #fff; margin-bottom: 20px;
+  }
+  .showcase-text p { font-size: 14px; color: var(--muted); line-height: 1.7; }
+  .stat-row {
+    display: flex; gap: 32px; margin-top: 36px;
+  }
+  .stat-item {}
+  .stat-num {
+    font-family: 'Bebas Neue', sans-serif; font-size: 48px;
+    background: linear-gradient(135deg, var(--fire1), var(--fire2));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  }
+  .stat-label { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; }
+  .showcase-visual {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(255,90,30,0.08), rgba(255,160,50,0.04));
+    padding: 36px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .code-line {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px; line-height: 1.5;
+    animation: type-in 0.5s ease both;
+  }
+  .code-line:nth-child(1){animation-delay:0.2s;} .code-line:nth-child(2){animation-delay:0.4s;}
+  .code-line:nth-child(3){animation-delay:0.6s;} .code-line:nth-child(4){animation-delay:0.8s;}
+  .code-line:nth-child(5){animation-delay:1s;}
+  @keyframes type-in { from{opacity:0;transform:translateX(-8px);} to{opacity:1;transform:translateX(0);} }
+  .c-k { color: #ff7557; }
+  .c-f { color: var(--fire2); }
+  .c-s { color: #a8e890; }
+  .c-c { color: var(--muted); }
+  .c-n { color: #7ec8e3; }
+
+  /* ────────── FAQ ────────── */
+  .faq-section { padding: 120px 48px; max-width: 900px; margin: 0 auto; }
+  .faq-list { margin-top: 64px; display: flex; flex-direction: column; gap: 2px; }
+  .faq-item {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .faq-item:hover { border-color: rgba(255,90,30,0.35); }
+  .faq-q {
+    width: 100%; background: none; border: none; color: var(--text);
+    padding: 24px 28px; text-align: left; cursor: pointer;
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 600;
+    transition: color 0.2s;
+  }
+  .faq-q:hover { color: var(--fire2); }
+  .faq-icon {
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; flex-shrink: 0;
+    transition: transform 0.3s, background 0.2s;
+    color: var(--accent);
+  }
+  .faq-a {
+    max-height: 0; overflow: hidden;
+    transition: max-height 0.4s ease, padding 0.3s;
+    font-size: 14px; color: var(--muted); line-height: 1.7;
+  }
+  .faq-a.open { max-height: 200px; padding: 0 28px 24px; }
+  .faq-q.open .faq-icon { transform: rotate(45deg); background: rgba(255,90,30,0.12); }
+
+  /* ────────── CTA BANNER ────────── */
+  .cta-section {
+    padding: 60px 48px 120px;
+    max-width: 1200px; margin: 0 auto;
+  }
+  .cta-inner {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 80px 60px;
+    text-align: center;
+    position: relative; overflow: hidden;
+  }
+  .cta-inner::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse 60% 60% at 50% 50%, rgba(255,90,30,0.15), transparent);
+    pointer-events: none;
+  }
+  .cta-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(48px, 7vw, 96px);
+    color: #fff; line-height: 0.95; margin-bottom: 24px;
+    position: relative; z-index: 1;
+  }
+  .cta-desc { font-size: 15px; color: var(--muted); max-width: 400px; margin: 0 auto 40px; position: relative; z-index:1; }
+
+  /* ────────── FOOTER ────────── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 60px 48px;
+    display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 48px;
+    max-width: 1200px; margin: 0 auto;
+  }
+  .footer-brand {}
+  .footer-logo-wrap { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  .footer-tagline { font-size: 13px; color: var(--muted); line-height: 1.6; max-width: 260px; }
+  .footer-col h4 {
+    font-family: 'DM Mono', monospace; font-size: 11px;
+    letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 20px;
+  }
+  .footer-col a {
+    display: block; color: var(--muted); text-decoration: none;
+    font-size: 14px; margin-bottom: 12px; transition: color 0.2s;
+  }
+  .footer-col a:hover { color: var(--text); }
+  .footer-bottom {
+    border-top: 1px solid var(--border);
+    padding: 24px 48px;
+    max-width: 1200px; margin: 0 auto;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .footer-copy { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); letter-spacing: 0.05em; }
+
+  /* Social icons */
+  .social-links { display: flex; gap: 12px; margin-top: 24px; }
+  .social-link {
+    width: 38px; height: 38px; border-radius: 8px;
+    border: 1px solid var(--border);
+    background: rgba(255,90,30,0.06);
+    display: flex; align-items: center; justify-content: center;
+    text-decoration: none; color: var(--muted);
+    transition: border-color 0.2s, color 0.2s, background 0.2s;
+    font-size: 16px;
+  }
+  .social-link:hover { border-color: var(--accent); color: var(--accent); background: rgba(255,90,30,0.12); }
+
+  /* ────────── ANIMATIONS ────────── */
+  @keyframes fadeUp { from{opacity:0;transform:translateY(24px);} to{opacity:1;transform:translateY(0);} }
+  .reveal { opacity: 0; transform: translateY(30px); transition: opacity 0.7s ease, transform 0.7s ease; }
+  .reveal.visible { opacity: 1; transform: translateY(0); }
+
+  /* Floating particles */
+  .particles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+  .particle {
+    position: absolute; width: 2px; height: 2px;
+    background: var(--accent); border-radius: 50%;
+    animation: float-p linear infinite;
+    opacity: 0;
+  }
+  @keyframes float-p {
+    0%{opacity:0; transform:translateY(0) scale(0);}
+    10%{opacity:0.6;}
+    90%{opacity:0.2;}
+    100%{opacity:0; transform:translateY(-800px) scale(1);}
+  }
+
+  @media(max-width:900px){
+    nav{padding:18px 24px;}
+    .nav-links{display:none;}
+    .features-grid{grid-template-columns:1fr;}
+    .showcase-body{grid-template-columns:1fr;}
+    footer{grid-template-columns:1fr;}
+    .section, .showcase, .faq-section, .cta-section{padding-left:24px;padding-right:24px;}
+    .footer-bottom{padding:24px;}
+  }
+</style>
+</head>
+<body>
+
+<!-- Custom cursor -->
+<div class="cursor" id="cursor"></div>
+<div class="cursor-ring" id="cursorRing"></div>
+
+<!-- NAV -->
+<nav>
+  <a class="nav-logo" href="#">
+    <div class="nav-logo-icon">
+      <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <line x1="20" y1="4" x2="20" y2="36" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+        <line x1="4" y1="20" x2="36" y2="20" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+        <line x1="8.69" y1="8.69" x2="31.31" y2="31.31" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+        <line x1="31.31" y1="8.69" x2="8.69" y2="31.31" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <span class="nav-logo-text">Solara</span>
+  </a>
+  <div class="nav-links">
+    <a href="#features">Features</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://x.com/Gerrybonk" target="_blank">Twitter</a>
+    <a href="#download" class="nav-cta">Download</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-bg"></div>
+  <div class="orb hero-orb orb1"></div>
+  <div class="orb hero-orb orb2"></div>
+  <div class="orb hero-orb orb3"></div>
+  <div class="particles" id="particles"></div>
+
+  <div class="hero-badge">
+    <span class="hero-badge-dot"></span>
+    Now Available — Fully Undetected
+  </div>
+
+  <h1 class="hero-title">
+    The First<br/>
+    <span>&amp; Best</span><br/>
+    External Executor
+  </h1>
+
+  <p class="hero-sub">
+    Solara is the world's most powerful external Roblox script executor — engineered to bypass Byfron and run any script flawlessly.
+  </p>
+
+  <div class="hero-actions" id="download">
+    <a href="#" class="btn-primary">⬇ Download Free</a>
+    <a href="#features" class="btn-ghost">Explore Features</a>
+  </div>
+
+  <div class="hero-scroll">
+    <span>Scroll</span>
+    <div class="hero-scroll-line"></div>
+  </div>
+</section>
+
+<!-- MARQUEE -->
+<div class="marquee-wrap">
+  <div class="marquee-track" id="marquee">
+    <span class="marquee-item">Fully Undetected <span class="dot">✦</span></span>
+    <span class="marquee-item">Post-Byfron Support <span class="dot">✦</span></span>
+    <span class="marquee-item">High UNC Coverage <span class="dot">✦</span></span>
+    <span class="marquee-item">100% Free <span class="dot">✦</span></span>
+    <span class="marquee-item">Active Development <span class="dot">✦</span></span>
+    <span class="marquee-item">Lightning Fast Injection <span class="dot">✦</span></span>
+    <span class="marquee-item">External Architecture <span class="dot">✦</span></span>
+    <span class="marquee-item">Stable & Reliable <span class="dot">✦</span></span>
+    <!-- repeat for seamless loop -->
+    <span class="marquee-item">Fully Undetected <span class="dot">✦</span></span>
+    <span class="marquee-item">Post-Byfron Support <span class="dot">✦</span></span>
+    <span class="marquee-item">High UNC Coverage <span class="dot">✦</span></span>
+    <span class="marquee-item">100% Free <span class="dot">✦</span></span>
+    <span class="marquee-item">Active Development <span class="dot">✦</span></span>
+    <span class="marquee-item">Lightning Fast Injection <span class="dot">✦</span></span>
+    <span class="marquee-item">External Architecture <span class="dot">✦</span></span>
+    <span class="marquee-item">Stable & Reliable <span class="dot">✦</span></span>
+  </div>
+</div>
+
+<!-- FEATURES -->
+<section class="section reveal" id="features">
+  <div class="section-label">Core Capabilities</div>
+  <h2 class="section-title">Engineered for<br/>Performance</h2>
+  <p class="section-desc">Every component of Solara has been purpose-built for stability, speed, and maximum compatibility with modern Roblox patches.</p>
+
+  <div class="features-grid">
+    <div class="feature-card">
+      <div class="feature-icon">🛡️</div>
+      <div class="feature-name">Byfron Bypass</div>
+      <div class="feature-desc">The first executor to achieve reliable post-Byfron injection through cutting-edge external architecture.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">⚡</div>
+      <div class="feature-name">Instant Execution</div>
+      <div class="feature-desc">Ultra-low latency script injection. Execute any Lua script in milliseconds without stutters or hangs.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">📦</div>
+      <div class="feature-name">High UNC Coverage</div>
+      <div class="feature-desc">Supports an extensive set of UNC functions, ensuring compatibility with virtually every popular script hub.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🔒</div>
+      <div class="feature-name">Undetected by Design</div>
+      <div class="feature-desc">External memory manipulation means Roblox's anti-cheat can't detect what it can't see. Stay safe, always.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🆓</div>
+      <div class="feature-name">Completely Free</div>
+      <div class="feature-desc">No paywalls, no subscriptions, no hidden fees. Solara is free because great tools should be accessible to everyone.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🔄</div>
+      <div class="feature-name">Auto-Updates</div>
+      <div class="feature-desc">Solara updates automatically after every Roblox patch so you're never left waiting after an update.</div>
+    </div>
+  </div>
+</section>
+
+<!-- SHOWCASE -->
+<div class="showcase reveal">
+  <div class="showcase-inner">
+    <div class="showcase-header">
+      <div class="win-dot" style="background:#ff5f56"></div>
+      <div class="win-dot" style="background:#ffbd2e"></div>
+      <div class="win-dot" style="background:#27c93f"></div>
+      <span style="font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);margin-left:12px;letter-spacing:.08em;">solara_executor.lua</span>
+    </div>
+    <div class="showcase-body">
+      <div class="showcase-text">
+        <h2>Execute Any Script.<br/>Zero Compromise.</h2>
+        <p>Solara's external execution engine runs completely outside the Roblox process, making it the safest and most stable option available to the community today.</p>
+        <div class="stat-row">
+          <div class="stat-item">
+            <div class="stat-num">95%</div>
+            <div class="stat-label">UNC Score</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-num">0ms</div>
+            <div class="stat-label">Detections</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-num">∞</div>
+            <div class="stat-label">Scripts</div>
+          </div>
+        </div>
+      </div>
+      <div class="showcase-visual">
+        <div class="code-line"><span class="c-c">-- Solara Executor v3.0</span></div>
+        <div class="code-line"><span class="c-k">local</span> <span class="c-n">executor</span> <span class="c-k">=</span> <span class="c-f">require</span><span style="color:#fff">(</span><span class="c-s">"solara"</span><span style="color:#fff">)</span></div>
+        <div class="code-line"><span class="c-k">local</span> <span class="c-n">status</span> <span class="c-k">=</span> <span class="c-n">executor</span><span style="color:#fff">.</span><span class="c-f">inject</span><span style="color:#fff">()</span></div>
+        <div class="code-line"><span class="c-k">if</span> <span class="c-n">status</span> <span class="c-k">==</span> <span class="c-s">"success"</span> <span class="c-k">then</span></div>
+        <div class="code-line">&nbsp;&nbsp;&nbsp;&nbsp;<span class="c-f">print</span><span style="color:#fff">(</span><span class="c-s">"✓ Injected successfully"</span><span style="color:#fff">)</span></div>
+        <div class="code-line"><span class="c-k">end</span></div>
+        <div class="code-line" style="margin-top:8px;color:#27c93f;font-size:12px;">▶ Output: ✓ Injected successfully</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- FAQ -->
+<section class="faq-section reveal" id="faq">
+  <div class="section-label">Got Questions?</div>
+  <h2 class="section-title">Frequently<br/>Asked</h2>
+
+  <div class="faq-list">
+    <div class="faq-item">
+      <button class="faq-q" onclick="toggleFAQ(this)">
+        What is Solara Executor?
+        <span class="faq-icon">+</span>
+      </button>
+      <div class="faq-a">
+        Solara is a free, external Roblox script executor designed to work after Byfron — Roblox's anti-cheat system. It allows you to run Lua scripts in any Roblox game with high compatibility and zero detections.
+      </div>
+    </div>
+    <div class="faq-item">
+      <button class="faq-q" onclick="toggleFAQ(this)">
+        What are the official socials / community links?
+        <span class="faq-icon">+</span>
+      </button>
+      <div class="faq-a">
+        You can follow us on Twitter/X at @Gerrybonk for the latest updates, announcements, and community news. Additional links are available in the footer below.
+      </div>
+    </div>
+    <div class="faq-item">
+      <button class="faq-q" onclick="toggleFAQ(this)">
+        How much sUNC / UNC does Solara support?
+        <span class="faq-icon">+</span>
+      </button>
+      <div class="faq-a">
+        Solara boasts one of the highest UNC scores of any external executor — currently sitting at approximately 95% coverage. This means nearly all popular scripts will run without issue.
+      </div>
+    </div>
+    <div class="faq-item">
+      <button class="faq-q" onclick="toggleFAQ(this)">
+        Why is Solara completely free?
+        <span class="faq-icon">+</span>
+      </button>
+      <div class="faq-a">
+        We believe powerful tools should be accessible to everyone. Solara is and will always remain free. We're driven by passion for the community, not profit.
+      </div>
+    </div>
+    <div class="faq-item">
+      <button class="faq-q" onclick="toggleFAQ(this)">
+        Is Solara safe to use?
+        <span class="faq-icon">+</span>
+      </button>
+      <div class="faq-a">
+        Yes. Solara's external architecture means it never injects DLL files into the Roblox process directly, which is why it has a perfect undetection record. Always download from official sources only.
+      </div>
+    </div>
+    <div class="faq-item">
+      <button class="faq-q" onclick="toggleFAQ(this)">
+        How do I contact the developer?
+        <span class="faq-icon">+</span>
+      </button>
+      <div class="faq-a">
+        Reach out via Twitter/X @Gerrybonk or through our official Discord community. We're active and responsive — your feedback directly shapes Solara's development.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CTA BANNER -->
+<section class="cta-section reveal">
+  <div class="cta-inner">
+    <div class="cta-title">Start Executing<br/><span style="background:linear-gradient(135deg,var(--fire1),var(--fire2),var(--fire3));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">Today.</span></div>
+    <p class="cta-desc">Join thousands of users already running their favorite scripts with the most powerful free executor available.</p>
+    <a href="#" class="btn-primary" style="display:inline-block;">⬇ Download Solara Free</a>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="footer-brand">
+    <div class="footer-logo-wrap">
+      <div style="width:28px;height:28px;">
+        <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <line x1="20" y1="4" x2="20" y2="36" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="4" y1="20" x2="36" y2="20" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="8.69" y1="8.69" x2="31.31" y2="31.31" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="31.31" y1="8.69" x2="8.69" y2="31.31" stroke="white" stroke-width="2.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <span style="font-family:'Syne',sans-serif;font-weight:800;font-size:16px;letter-spacing:.2em;text-transform:uppercase;">Solara</span>
+    </div>
+    <p class="footer-tagline">The first and best external Roblox executor. Built for the community, free forever.</p>
+    <div class="social-links">
+      <!-- X / Twitter -->
+      <a href="https://x.com/Gerrybonk" target="_blank" class="social-link" title="Twitter / X">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.747l7.73-8.835L1.254 2.25H8.08l4.259 5.628L18.244 2.25zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+      </a>
+      <!-- Discord -->
+      <a href="#" target="_blank" class="social-link" title="Discord">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z"/></svg>
+      </a>
+      <!-- Telegram -->
+      <a href="#" target="_blank" class="social-link" title="Telegram">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
+      </a>
+      <!-- GitHub -->
+      <a href="#" target="_blank" class="social-link" title="GitHub">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+      </a>
+    </div>
+  </div>
+
+  <div class="footer-col">
+    <h4>Product</h4>
+    <a href="#download">Download</a>
+    <a href="#features">Features</a>
+    <a href="#faq">FAQ</a>
+    <a href="#">Changelog</a>
+  </div>
+
+  <div class="footer-col">
+    <h4>Socials</h4>
+    <a href="https://x.com/Gerrybonk" target="_blank">Twitter / X</a>
+    <a href="#">Discord</a>
+    <a href="#">Telegram</a>
+    <a href="#">GitHub</a>
+  </div>
+</footer>
+
+<div class="footer-bottom">
+  <span class="footer-copy">© 2025 Solara Executor. All rights reserved.</span>
+  <span class="footer-copy" style="display:flex;align-items:center;gap:8px;">
+    Follow us:
+    <a href="https://x.com/Gerrybonk" target="_blank" style="color:var(--accent);font-family:'DM Mono',monospace;font-size:11px;text-decoration:none;letter-spacing:.05em;">@Gerrybonk</a>
+  </span>
+</div>
+
+<script>
+  // Custom cursor
+  const cursor = document.getElementById('cursor');
+  const ring = document.getElementById('cursorRing');
+  let mx = 0, my = 0, rx = 0, ry = 0;
+  document.addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; cursor.style.transform = `translate(${mx-6}px,${my-6}px)`; });
+  function animRing(){
+    rx += (mx - rx) * 0.12;
+    ry += (my - ry) * 0.12;
+    ring.style.transform = `translate(${rx-18}px,${ry-18}px)`;
+    requestAnimationFrame(animRing);
+  }
+  animRing();
+  document.querySelectorAll('a,button,.btn-primary,.btn-ghost').forEach(el=>{
+    el.addEventListener('mouseenter',()=>{ cursor.style.transform += ' scale(2)'; ring.style.width='56px'; ring.style.height='56px'; ring.style.opacity='0.5'; });
+    el.addEventListener('mouseleave',()=>{ ring.style.width='36px'; ring.style.height='36px'; ring.style.opacity='1'; });
+  });
+
+  // Floating particles
+  const container = document.getElementById('particles');
+  for(let i=0;i<30;i++){
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.style.cssText = `left:${Math.random()*100}%;bottom:${Math.random()*20}%;width:${Math.random()*3+1}px;height:${Math.random()*3+1}px;animation-duration:${Math.random()*12+8}s;animation-delay:${Math.random()*10}s;`;
+    container.appendChild(p);
+  }
+
+  // Scroll reveal
+  const revealEls = document.querySelectorAll('.reveal');
+  const obs = new IntersectionObserver(entries=>{
+    entries.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('visible'); obs.unobserve(e.target); } });
+  }, {threshold:0.1});
+  revealEls.forEach(el=>obs.observe(el));
+
+  // FAQ
+  function toggleFAQ(btn){
+    const answer = btn.nextElementSibling;
+    const isOpen = answer.classList.contains('open');
+    document.querySelectorAll('.faq-a.open').forEach(a=>{ a.classList.remove('open'); a.previousElementSibling.classList.remove('open'); });
+    if(!isOpen){ answer.classList.add('open'); btn.classList.add('open'); }
+  }
+</script>
+</body>
+</html>
